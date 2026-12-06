@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Yolculuk maliyeti, depo bazlı gerçek tüketim ve bütçeye göre menzil hesaplayıcısı.">
+  <title>Yakıt Hesaplama Pro</title>
+
+  <!-- Tema yanıp sönmesini önlemek için render öncesi uygulanır.
+       Anahtar, constants.js içindeki STORAGE_NAMESPACE + STORAGE_KEYS.theme ile aynı olmalıdır. -->
+  <script>
+    (function () {
+      var t = null;
+      try { t = JSON.parse(localStorage.getItem('yakit-pro:theme')); } catch (e) {}
+      if (t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');
+    })();
+  </script>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { darkMode: 'class' };</script>
+  <link rel="stylesheet" href="assets/styles/main.css">
+</head>
+
+<body class="bg-slate-100 dark:bg-slate-900 text-slate-800 dark:text-slate-100 min-h-screen">
+<div class="max-w-3xl mx-auto px-4 py-6">
+
+  <!-- ÜST BAŞLIK -->
+  <header class="flex items-center justify-between mb-6">
+    <div>
+      <h1 class="text-2xl font-bold inline-flex items-center gap-2"><span data-icon="fuel" data-icon-class="w-6 h-6 text-emerald-600"></span>Yakıt Hesaplama Pro</h1>
+      <p class="text-sm text-slate-500 dark:text-slate-400">Yolculuk, depo ve menzil hesapları</p>
+    </div>
+    <button id="themeBtn" type="button" aria-label="Karanlık / Aydınlık mod"
+            class="w-11 h-11 rounded-full bg-white dark:bg-slate-800 shadow border border-slate-200 dark:border-slate-700 flex items-center justify-center text-xl hover:scale-105 transition">
+      <span id="themeIcon" data-icon="moon" data-icon-class="w-5 h-5" aria-hidden="true"></span>
+    </button>
+  </header>
+
+  <main class="space-y-5">
+
+    <!-- HIZLI ARAÇ SEÇİMİ + FİYAT -->
+    <section class="card" aria-labelledby="vehicleTitle">
+      <h2 id="vehicleTitle" class="font-semibold mb-3 inline-flex items-center gap-2"><span data-icon="car" data-icon-class="w-5 h-5 text-emerald-600"></span>Hızlı Araç Seçimi</h2>
+      <!-- Kategori sekmeleri (rozetteki sayılar veri tabanından doldurulur) -->
+      <div id="categoryTabs" role="tablist" aria-label="Araç kategorisi" class="flex flex-wrap gap-2 mb-3">
+        <button type="button" role="tab" data-category="all" aria-selected="true" class="cat-pill active"><span data-icon="grid"></span>Tümü<span class="cat-badge" data-count>0</span></button>
+        <button type="button" role="tab" data-category="Otomobil" aria-selected="false" class="cat-pill"><span data-icon="car"></span>Otomobil<span class="cat-badge" data-count>0</span></button>
+        <button type="button" role="tab" data-category="Arazi, SUV &amp; Pickup" aria-selected="false" class="cat-pill"><span data-icon="truck"></span>Arazi, SUV &amp; Pickup<span class="cat-badge" data-count>0</span></button>
+        <button type="button" role="tab" data-category="Minivan &amp; Panelvan" aria-selected="false" class="cat-pill"><span data-icon="bus"></span>Minivan &amp; Panelvan<span class="cat-badge" data-count>0</span></button>
+      </div>
+
+      <!-- Hızlı Araç Ara (autocomplete) -->
+      <div id="vehicleSearchBox" class="relative mb-3">
+        <label class="field-label" for="vehicleSearch">Hızlı Araç Ara
+          <input id="vehicleSearch" type="search" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="vehicleResults"
+                 placeholder="Örn: Egea 1.3, Passat TDI, Civic LPG" class="field-input">
+        </label>
+        <ul id="vehicleResults" role="listbox" class="ac-list hidden"></ul>
+      </div>
+
+      <!-- 3 kademeli seçim: Marka -> Seri -> Motor & Yakıt -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
+        <label class="field-label">Marka <select id="brandSelect" class="field-input"></select></label>
+        <label class="field-label">Seri / Model <select id="seriesSelect" class="field-input" disabled></select></label>
+        <label class="field-label">Motor &amp; Yakıt Paketi <select id="modelSelect" class="field-input" disabled></select></label>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <label class="field-label">Araç Adı
+          <input id="vehicleName" type="text" maxlength="40" placeholder="Örn: Renault Clio" class="field-input"></label>
+        <label class="field-label">Yakıt Türü <select id="fuelSelect" class="field-input"></select></label>
+        <label class="field-label">Ort. Tüketim (<span data-unit="cons">L/100km</span>)
+          <input id="consInput" type="number" inputmode="decimal" step="any" min="0" placeholder="6.5" class="field-input"></label>
+      </div>
+      <p id="vehicleHint" class="mt-2 text-xs text-slate-500 dark:text-slate-400" aria-live="polite"></p>
+      <div class="mt-3 flex flex-wrap items-center gap-3">
+        <button id="saveVehicleBtn" type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-lg px-4 py-2 transition">Aracımı Kaydet</button>
+        <span id="profileInfo" class="text-sm text-slate-500 dark:text-slate-400"></span>
+      </div>
+
+      <div class="mt-4 pt-4 border-t border-slate-200 dark:border-slate-700">
+        <!-- Yakıt türü: araç listesini (menüler + arama) süzer; Yakıt Türü alanını ve fiyatı da günceller. Başlangıçta "Tümü" aktif -->
+        <p class="text-xs text-slate-500 dark:text-slate-400 mb-2">Yakıt türü: araç listesini süzer, Yakıt Türü alanını ve güncel fiyatı ayarlar</p>
+        <div id="fuelPills" role="group" aria-label="Yakıt türü filtresi" class="flex flex-wrap gap-2 mb-3">
+          <button type="button" data-fuel="all" aria-pressed="true" class="cat-pill active"><span data-icon="grid"></span>Tümü</button>
+          <button type="button" data-fuel="Benzin"   aria-pressed="false" class="cat-pill"><span data-icon="fuel"></span>Benzin</button>
+          <button type="button" data-fuel="Motorin"  aria-pressed="false" class="cat-pill"><span data-icon="droplet"></span>Dizel</button>
+          <button type="button" data-fuel="LPG"      aria-pressed="false" class="cat-pill"><span data-icon="flame"></span>LPG</button>
+          <button type="button" data-fuel="Elektrik" aria-pressed="false" class="cat-pill"><span data-icon="zap"></span>Elektrik</button>
+        </div>
+        <label class="field-label" for="mainPrice">Yakıt Fiyatı (<span data-unit="price">₺/L</span>)</label>
+        <div class="flex items-center gap-2 mt-1">
+          <input id="mainPrice" data-field="price" type="number" inputmode="decimal" step="any" min="0" placeholder="0.00" class="field-input" style="margin-top:0">
+          <span id="priceStatus" class="text-xs px-2 py-1 rounded-full bg-slate-200 dark:bg-slate-700 whitespace-nowrap" aria-live="polite"></span>
+          <button id="priceRefresh" type="button" title="Fiyatı yenile" aria-label="Fiyatı yenile"
+                  class="w-10 h-10 shrink-0 flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-700"><span data-icon="refresh" data-icon-class="w-4 h-4"></span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEKMELER -->
+    <nav class="grid grid-cols-3 gap-1 bg-slate-200 dark:bg-slate-800 p-1 rounded-xl" role="tablist">
+      <button type="button" role="tab" data-tab="trip"   class="tab-btn rounded-lg py-2 px-1 text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5"><span data-icon="route"></span>Yolculuk Maliyeti</button>
+      <button type="button" role="tab" data-tab="tank"   class="tab-btn rounded-lg py-2 px-1 text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5"><span data-icon="fuel"></span>Depo Tüketimi</button>
+      <button type="button" role="tab" data-tab="budget" class="tab-btn rounded-lg py-2 px-1 text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5"><span data-icon="wallet"></span>Bütçe Menzili</button>
+    </nav>
+
+    <!-- 1) YOLCULUK MALİYETİ -->
+    <section data-panel="trip" class="space-y-5" role="tabpanel">
+      <div class="card">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <label class="field-label">Mesafe (km)
+            <input data-field="trip.distance" type="number" inputmode="decimal" step="any" min="0" placeholder="450" class="field-input"></label>
+          <label class="field-label">Tüketim (<span data-unit="cons">L/100km</span>)
+            <input data-field="trip.cons" type="number" inputmode="decimal" step="any" min="0" placeholder="6.5" class="field-input"></label>
+          <label class="field-label">Yakıt Fiyatı (<span data-unit="price">₺/L</span>)
+            <input data-field="price" type="number" inputmode="decimal" step="any" min="0" placeholder="0.00" class="field-input"></label>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
+          <label class="field-label">Kullanım Koşulu <select data-field="trip.usage" data-options="usage" class="field-input"></select></label>
+          <label class="field-label">Kişi Sayısı <select data-field="trip.people" data-type="number" data-options="people" class="field-input"></select></label>
+        </div>
+        <div class="mt-4 space-y-3 text-sm">
+          <label class="flex items-center gap-2"><input data-field="trip.ac" type="checkbox" class="w-4 h-4 accent-emerald-600"> Klima Açık (+%5)</label>
+          <label class="flex items-center gap-2"><input data-field="trip.load" type="checkbox" class="w-4 h-4 accent-emerald-600"> Araç Tam Yüklü (+%8)</label>
+          <label class="flex items-center gap-3 cursor-pointer">
+            <span class="switch"><input data-field="trip.roundTrip" type="checkbox"><span></span></span> Gidiş - Dönüş Hesapla
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="grid grid-cols-2 gap-3">
+          <div class="result-card"><div class="result-label">Toplam Yakıt</div><div class="result-value" data-out="trip.fuel" data-fmt="l">0,00 L</div></div>
+          <div class="result-card highlight"><div class="result-label">Toplam Maliyet</div><div class="result-value text-emerald-600 dark:text-emerald-400" data-out="trip.cost" data-fmt="tl">0,00 ₺</div></div>
+          <div class="result-card"><div class="result-label">Km Başı Maliyet</div><div class="result-value" data-out="trip.costPerKm" data-fmt="tlkm">0,00 ₺/km</div></div>
+          <div class="result-card"><div class="result-label">Kişi Başı Maliyet</div><div class="result-value" data-out="trip.costPerPerson" data-fmt="tl">0,00 ₺</div></div>
+        </div>
+        <button type="button" data-copy class="copy-btn"><span data-icon="copy"></span>Sonucu Kopyala</button>
+      </div>
+
+      <div class="card">
+        <h3 class="font-semibold mb-3">Sürüş Tarzı Karşılaştırması</h3>
+        <div id="scenarioBars" class="space-y-4"></div>
+      </div>
+    </section>
+
+    <!-- 2) DEPO BAZLI GERÇEK TÜKETİM -->
+    <section data-panel="tank" class="space-y-5 hidden" role="tabpanel">
+      <div class="card">
+        <p class="text-sm text-slate-500 dark:text-slate-400 mb-3">Depoyu doldurun, bir süre kullanın, tekrar doldurun ve değerleri girin.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <label class="field-label">Gidilen Mesafe (km)
+            <input data-field="tank.distance" type="number" inputmode="decimal" step="any" min="0" placeholder="520" class="field-input"></label>
+          <label class="field-label">Alınan Yakıt (<span data-unit="vol">L</span>)
+            <input data-field="tank.liters" type="number" inputmode="decimal" step="any" min="0" placeholder="34.2" class="field-input"></label>
+          <label class="field-label">Yakıt Fiyatı (<span data-unit="price">₺/L</span>)
+            <input data-field="price" type="number" inputmode="decimal" step="any" min="0" placeholder="0.00" class="field-input"></label>
+        </div>
+      </div>
+      <div class="card">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="result-card"><div class="result-label">Gerçek Ortalama</div><div class="result-value" data-out="tank.consumption" data-fmt="l100">0,00 L/100km</div></div>
+          <div class="result-card"><div class="result-label">Km Başı Maliyet</div><div class="result-value" data-out="tank.costPerKm" data-fmt="tlkm">0,00 ₺/km</div></div>
+          <div class="result-card highlight"><div class="result-label">Toplam Ödenen</div><div class="result-value text-emerald-600 dark:text-emerald-400" data-out="tank.total" data-fmt="tl">0,00 ₺</div></div>
+        </div>
+        <button type="button" data-copy class="copy-btn"><span data-icon="copy"></span>Sonucu Kopyala</button>
+      </div>
+    </section>
+
+    <!-- 3) BÜTÇEYE GÖRE MENZİL -->
+    <section data-panel="budget" class="space-y-5 hidden" role="tabpanel">
+      <div class="card">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <label class="field-label">Yakıt Bütçesi (₺)
+            <input data-field="budget.budget" type="number" inputmode="decimal" step="any" min="0" placeholder="1000" class="field-input"></label>
+          <label class="field-label">Tüketim (<span data-unit="cons">L/100km</span>)
+            <input data-field="budget.cons" type="number" inputmode="decimal" step="any" min="0" placeholder="6.5" class="field-input"></label>
+          <label class="field-label">Yakıt Fiyatı (<span data-unit="price">₺/L</span>)
+            <input data-field="price" type="number" inputmode="decimal" step="any" min="0" placeholder="0.00" class="field-input"></label>
+        </div>
+      </div>
+      <div class="card">
+        <div class="grid grid-cols-2 gap-3">
+          <div class="result-card"><div class="result-label">Alınabilecek Yakıt</div><div class="result-value" data-out="budget.liters" data-fmt="l">0,00 L</div></div>
+          <div class="result-card highlight"><div class="result-label">Tahmini Menzil</div><div class="result-value text-emerald-600 dark:text-emerald-400" data-out="budget.range" data-fmt="km">0,00 km</div></div>
+        </div>
+        <button type="button" data-copy class="copy-btn"><span data-icon="copy"></span>Sonucu Kopyala</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="text-center text-xs text-slate-400 mt-8">Sonuçlar tahminidir; gerçek tüketim yol ve sürüş koşullarına göre değişir.</footer>
+</div>
+
+<!-- Toast -->
+<div id="toast" role="status" class="toast-hidden fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-800 dark:bg-emerald-600 text-white px-5 py-2 rounded-full shadow-lg text-sm z-50">Kopyalandı!</div>
+
+<!-- ES Modules: dosyalar bir HTTP sunucusundan servis edilmelidir (README'ye bakın) -->
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
+
