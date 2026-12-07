@@ -2,6 +2,8 @@
 
 Vanilla JavaScript (ES6 modülleri), HTML5 ve Tailwind CSS (CDN) ile yazılmış; yolculuk maliyeti, depo bazlı gerçek tüketim ve bütçeye göre menzil hesaplayan, modüler bir web uygulaması.
 
+![Yakıt Hesaplama Pro ekran görüntüsü](docs/ekran.png)
+
 ## Kurulum / Çalıştırma
 
 ES modülleri `file://` üzerinden çoğu tarayıcıda **yüklenmez** (CORS). Klasörü basit bir statik sunucudan açın:

@@ -520,6 +520,13 @@ Genişletme kuralları ve zorunlu kontroller için [CLAUDE.md](CLAUDE.md).
 
 Kurallar CLAUDE.md Bölüm 9'dadır. **En yeni girdi en üstte; her girdi sıra numarası taşır (#N), numara büyüdükçe girdi yenidir.** Biçim: Tür / Değişen dosyalar / Ne ve neden / Doğrulama / Sınırlar. Eski girdiler silinmez; düzeltme gerekiyorsa yeni girdi yazılır.
 
+### #15 [2026-12-07] README'ye ekran görüntüsü
+- Tür: Belge
+- Değişen dosyalar: `README.md`, `docs/ekran.png`, `ANALIZ.md`
+- Ne ve neden: Depoyu açan kişi uygulamayı çalıştırmadan görebilsin.
+- Doğrulama: yapıldı (yerel geçici sunucu + başsız Edge ile ilk açılış görüntüsü alındı ve incelendi). Hesaplama ve etkileşimler denenmedi.
+- Bilinen sınırlar / riskler: Görüntü koyu temadandır; arayüz değişirse elle yenilenmelidir.
+
 ### #14 [2026-12-06] ANALIZ.md yeniden yapılandırıldı (onboarding odaklı)
 - Tür: Belge
 - Değişen dosyalar: `ANALIZ.md`, `CLAUDE.md`
